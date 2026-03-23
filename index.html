@@ -1,0 +1,457 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>担当者不明品・保管期限管理 デモ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <style>
+    body { 
+        background: linear-gradient(135deg, #F1F5F9 0%, #F8FAFC 100%);
+        color: #1E293B;
+        font-family: 'Roboto', 'Noto Sans JP', sans-serif; 
+        min-height: 100vh; 
+        display: flex; 
+        flex-direction: column;
+        overflow-x: hidden;
+    }
+    .glass-panel {
+        background-color: rgba(255, 255, 255, 0.78);
+        backdrop-filter: blur(16px);
+        border: 1px solid rgba(203, 213, 225, 0.6);
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
+        transition: all 0.2s ease;
+    }
+    .glass-panel-hover:hover {
+        background-color: rgba(255, 255, 255, 0.96);
+        border-color: rgba(220, 38, 38, 0.25);
+        box-shadow: 0 4px 20px rgba(220, 38, 38, 0.05);
+    }
+    .badge { padding: 0.2rem 0.6rem; border-radius: 9999px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.025em; }
+    .badge-red { background: rgba(254, 226, 226, 0.7); color: #B91C1C; border: 1px solid rgba(252, 165, 165, 0.5); backdrop-filter: blur(4px); }
+    .badge-gray { background: rgba(241, 245, 249, 0.7); color: #475569; border: 1px solid rgba(203, 213, 225, 0.5); backdrop-filter: blur(4px); }
+    .hidden { display: none !important; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(203, 213, 225, 0.6); border-radius: 10px; }
+    .chart-wrap { position: relative; min-height: 320px; }
+    .kanban-col { min-height: 140px; }
+    .fade-in { animation: fadeIn .25s ease both; }
+    @keyframes fadeIn { from { opacity:0; transform:translateY(4px);} to {opacity:1; transform:none;} }
+  </style>
+</head>
+<body>
+  <div class="max-w-7xl mx-auto w-full px-4 py-5">
+    <header class="mb-4">
+      <div class="glass-panel rounded-2xl p-5 sm:p-6">
+        <div class="flex flex-col lg:flex-row gap-5 justify-between">
+          <div>
+            <div class="flex items-center gap-2 mb-2">
+              <span class="badge badge-red">Demo Version</span>
+              <span class="badge badge-gray">GitHub Pages 用</span>
+            </div>
+            <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-slate-800">担当者不明品・保管期限管理 プラットフォーム</h1>
+            <p class="text-slate-500 mt-2 max-w-3xl">
+              これは公開用のデモです。実際のGAS / AppSheet業務システムの画面構成、分析、通知導線が伝わるように、サンプルデータで再現しています。
+            </p>
+          </div>
+          <div class="grid grid-cols-3 gap-3 min-w-[280px]">
+            <div class="bg-white rounded-xl p-3 border border-slate-200">
+              <div class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">期限切れ</div>
+              <div id="stat-active" class="text-2xl font-black text-slate-800 mt-1">0</div>
+            </div>
+            <div class="bg-white rounded-xl p-3 border border-slate-200">
+              <div class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">処理済み</div>
+              <div id="stat-disposal" class="text-2xl font-black text-slate-800 mt-1">0</div>
+            </div>
+            <div class="bg-white rounded-xl p-3 border border-slate-200">
+              <div class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">部門数</div>
+              <div id="stat-divisions" class="text-2xl font-black text-slate-800 mt-1">0</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="bg-white/70 backdrop-blur-md border border-slate-200/60 rounded-2xl shadow-sm p-2 mb-5 sticky top-4 z-40">
+      <div class="flex flex-wrap gap-2">
+        <button onclick="switchView('analytics')" id="nav-analytics" class="px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition-all bg-slate-800 text-white shadow-md">
+          <i class="ph-bold ph-chart-donut text-lg"></i><span>部門別分析</span>
+        </button>
+        <button onclick="switchView('dashboard')" id="nav-dashboard" class="px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition-all text-slate-500 hover:bg-white hover:text-slate-700">
+          <i class="ph-bold ph-squares-four text-lg"></i><span>ダッシュボード</span>
+        </button>
+        <button onclick="switchView('active')" id="nav-active" class="px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition-all text-slate-500 hover:bg-white hover:text-slate-700">
+          <i class="ph-bold ph-warning text-lg"></i><span>期限切れ一覧</span>
+        </button>
+        <button onclick="switchView('disposal')" id="nav-disposal" class="px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition-all text-slate-500 hover:bg-white hover:text-slate-700">
+          <i class="ph-bold ph-check-circle text-lg"></i><span>処理済み履歴</span>
+        </button>
+      </div>
+    </div>
+
+    <main class="space-y-5">
+      <section id="view-analytics" class="fade-in space-y-5">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="glass-panel rounded-2xl p-5">
+            <div class="mb-3">
+              <h2 class="font-black text-lg text-slate-800">部門別 構成比</h2>
+              <p class="text-xs text-slate-500">クリックすると個人別データへ移動</p>
+            </div>
+            <div class="chart-wrap"><canvas id="division-chart"></canvas></div>
+          </div>
+          <div class="glass-panel rounded-2xl p-5">
+            <div class="mb-3">
+              <h2 class="font-black text-lg text-slate-800">部署別 件数</h2>
+              <p class="text-xs text-slate-500">クリックすると個人別データへ移動</p>
+            </div>
+            <div class="chart-wrap"><canvas id="department-chart"></canvas></div>
+          </div>
+        </div>
+
+        <div id="analytics-drilldown" class="glass-panel rounded-2xl p-5 hidden">
+          <div class="flex items-center justify-between gap-3 mb-4">
+            <div>
+              <h3 id="analytics-drilldown-title" class="font-black text-slate-800 text-lg">個人別データ</h3>
+              <p class="text-xs text-slate-500">クリックすると該当担当者の期限切れ一覧へ移動します</p>
+            </div>
+            <button onclick="closeDrilldown()" class="px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white font-bold text-slate-600">閉じる</button>
+          </div>
+          <div id="analytics-drilldown-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+        </div>
+      </section>
+
+      <section id="view-dashboard" class="hidden fade-in space-y-5">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="glass-panel rounded-2xl p-5 lg:col-span-2">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h2 class="font-black text-lg text-slate-800">対応状況サマリー</h2>
+                <p class="text-xs text-slate-500">部門横断で見た優先対応状況</p>
+              </div>
+            </div>
+            <div id="summary-cards" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+          </div>
+          <div class="glass-panel rounded-2xl p-5">
+            <div class="mb-3">
+              <h2 class="font-black text-lg text-slate-800">メール導線デモ</h2>
+              <p class="text-xs text-slate-500">1件通知と複数件通知の使い分け</p>
+            </div>
+            <div class="space-y-3">
+              <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                <div class="font-bold text-emerald-800 text-sm">単一案件</div>
+                <div class="text-sm text-emerald-700 mt-1">AppSheet標準メールで即時通知</div>
+              </div>
+              <div class="rounded-xl border border-sky-200 bg-sky-50 p-4">
+                <div class="font-bold text-sky-800 text-sm">複数案件</div>
+                <div class="text-sm text-sky-700 mt-1">Web一覧 + メール1通でまとめて確認</div>
+              </div>
+              <div class="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                <div class="font-bold text-amber-800 text-sm">月次不明品</div>
+                <div class="text-sm text-amber-700 mt-1">全体通知 + 15日後リマインド</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="glass-panel rounded-2xl p-5">
+          <div class="mb-4">
+            <h2 class="font-black text-lg text-slate-800">部門別優先度ボード</h2>
+            <p class="text-xs text-slate-500">件数の多い部門から優先確認</p>
+          </div>
+          <div id="kanban" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+        </div>
+      </section>
+
+      <section id="view-active" class="hidden fade-in space-y-4">
+        <div class="glass-panel rounded-2xl p-4">
+          <div class="flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
+            <div>
+              <h2 class="font-black text-lg text-slate-800">期限切れ一覧</h2>
+              <p class="text-xs text-slate-500">担当者名で検索、個人 drill-down にも対応</p>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-2 w-full lg:w-auto">
+              <input id="person-search-input" type="text" placeholder="担当者名 / メールで検索" class="w-full sm:w-72 px-4 py-3 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-sky-200" oninput="applyFilter()" />
+              <button onclick="resetSearch()" class="px-4 py-3 rounded-xl border border-slate-200 bg-white font-bold text-slate-600">リセット</button>
+            </div>
+          </div>
+        </div>
+        <div id="active-list" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+      </section>
+
+      <section id="view-disposal" class="hidden fade-in space-y-4">
+        <div class="glass-panel rounded-2xl p-4">
+          <h2 class="font-black text-lg text-slate-800">処理済み履歴</h2>
+          <p class="text-xs text-slate-500">廃棄 / 引取り済み のサンプルデータ</p>
+        </div>
+        <div id="disposal-list" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const rawData = {
+      active: [
+        {id:'A-101', division:'サッシ', department:'東京営業一課', person:'田中 健', email:'tanaka@example.com', item:'展示サンプル窓枠', due:'2026-02-02', days:40, status:'蔵置済み'},
+        {id:'A-102', division:'サッシ', department:'東京営業一課', person:'田中 健', email:'tanaka@example.com', item:'取替用レール', due:'2026-02-08', days:34, status:'蔵置済み'},
+        {id:'A-103', division:'ドア', department:'首都圏施工支援', person:'佐藤 花子', email:'sato@example.com', item:'玄関ドア部材', due:'2026-02-11', days:31, status:'蔵置済み'},
+        {id:'A-104', division:'エクステリア', department:'関東第一営業', person:'鈴木 一郎', email:'suzuki@example.com', item:'フェンス支柱', due:'2026-02-14', days:28, status:'蔵置済み'},
+        {id:'A-105', division:'サッシ', department:'千葉業務課', person:'高橋 美咲', email:'takahashi@example.com', item:'開口部部材', due:'2026-02-16', days:26, status:'蔵置済み'},
+        {id:'A-106', division:'ドア', department:'千葉業務課', person:'高橋 美咲', email:'takahashi@example.com', item:'取っ手補修品', due:'2026-02-20', days:22, status:'蔵置済み'},
+        {id:'A-107', division:'エクステリア', department:'関東第一営業', person:'鈴木 一郎', email:'suzuki@example.com', item:'門柱部材', due:'2026-02-21', days:21, status:'蔵置済み'},
+        {id:'A-108', division:'サッシ', department:'首都圏施工支援', person:'中村 拓海', email:'nakamura@example.com', item:'交換パーツ一式', due:'2026-02-25', days:17, status:'蔵置済み'},
+        {id:'A-109', division:'ドア', department:'西東京営業', person:'松本 亮', email:'matsumoto@example.com', item:'ドアクローザー', due:'2026-02-26', days:16, status:'蔵置済み'},
+        {id:'A-110', division:'サッシ', department:'西東京営業', person:'松本 亮', email:'matsumoto@example.com', item:'補助錠セット', due:'2026-03-01', days:12, status:'蔵置済み'},
+        {id:'A-111', division:'エクステリア', department:'東京営業一課', person:'田中 健', email:'tanaka@example.com', item:'表札プレート', due:'2026-03-02', days:11, status:'蔵置済み'},
+        {id:'A-112', division:'サッシ', department:'千葉業務課', person:'高橋 美咲', email:'takahashi@example.com', item:'アルミフレーム', due:'2026-03-03', days:10, status:'蔵置済み'}
+      ],
+      disposal: [
+        {id:'D-201', division:'サッシ', department:'東京営業一課', person:'田中 健', item:'旧展示枠', updated:'2026-03-12', status:'廃棄'},
+        {id:'D-202', division:'ドア', department:'首都圏施工支援', person:'佐藤 花子', item:'旧補修材', updated:'2026-03-10', status:'引取り済み／使用済み'},
+        {id:'D-203', division:'エクステリア', department:'関東第一営業', person:'鈴木 一郎', item:'予備支柱', updated:'2026-03-09', status:'廃棄'},
+        {id:'D-204', division:'サッシ', department:'千葉業務課', person:'高橋 美咲', item:'旧レール部品', updated:'2026-03-08', status:'引取り済み／使用済み'}
+      ]
+    };
+
+    let divisionChart = null;
+    let departmentChart = null;
+    let filteredActive = [...rawData.active];
+
+    function aggregateAnalytics(){
+      const divisionMap = {};
+      const departmentMap = {};
+      const peopleByDivision = {};
+      const peopleByDepartment = {};
+
+      rawData.active.forEach(row => {
+        divisionMap[row.division] = (divisionMap[row.division] || 0) + 1;
+        departmentMap[row.department] = (departmentMap[row.department] || 0) + 1;
+
+        if(!peopleByDivision[row.division]) peopleByDivision[row.division] = [];
+        if(!peopleByDepartment[row.department]) peopleByDepartment[row.department] = [];
+
+        peopleByDivision[row.division].push(row);
+        peopleByDepartment[row.department].push(row);
+      });
+
+      return {
+        divisions: Object.entries(divisionMap).map(([label,count]) => ({label, count})).sort((a,b) => b.count-a.count),
+        departments: Object.entries(departmentMap).map(([label,count]) => ({label, count})).sort((a,b) => b.count-a.count),
+        peopleByDivision,
+        peopleByDepartment
+      };
+    }
+
+    function switchView(view){
+      ['analytics','dashboard','active','disposal'].forEach(v => {
+        document.getElementById(`view-${v}`).classList.add('hidden');
+        const btn = document.getElementById(`nav-${v}`);
+        btn.classList.remove('bg-slate-800','text-white','shadow-md');
+        btn.classList.add('text-slate-500','hover:bg-white','hover:text-slate-700');
+      });
+      document.getElementById(`view-${view}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`nav-${view}`);
+      activeBtn.classList.add('bg-slate-800','text-white','shadow-md');
+      activeBtn.classList.remove('text-slate-500','hover:bg-white','hover:text-slate-700');
+
+      if(view === 'analytics') renderAnalytics();
+      if(view === 'dashboard') renderDashboard();
+      if(view === 'active') renderActive();
+      if(view === 'disposal') renderDisposal();
+    }
+
+    function renderAnalytics(){
+      const analytics = aggregateAnalytics();
+      document.getElementById('stat-active').textContent = rawData.active.length;
+      document.getElementById('stat-disposal').textContent = rawData.disposal.length;
+      document.getElementById('stat-divisions').textContent = analytics.divisions.length;
+
+      if(divisionChart) divisionChart.destroy();
+      if(departmentChart) departmentChart.destroy();
+
+      const donutColors = ['#dc2626','#0284c7','#16a34a','#7c3aed','#ea580c','#0891b2','#ca8a04','#2563eb','#9333ea','#0f766e'];
+      divisionChart = new Chart(document.getElementById('division-chart'), {
+        type: 'doughnut',
+        data: {
+          labels: analytics.divisions.map(v => v.label),
+          datasets: [{data: analytics.divisions.map(v => v.count), backgroundColor: analytics.divisions.map((_,i) => donutColors[i % donutColors.length]), borderColor:'#fff', borderWidth:2}]
+        },
+        options: {
+          responsive:true,
+          maintainAspectRatio:false,
+          plugins:{legend:{position:'bottom'}},
+          cutout:'60%',
+          onClick:(_, els) => {
+            if(!els.length) return;
+            const label = analytics.divisions[els[0].index].label;
+            renderDrilldown(`部門: ${label}`, analytics.peopleByDivision[label]);
+          }
+        }
+      });
+
+      const topDepartments = analytics.departments.slice(0, 10);
+      departmentChart = new Chart(document.getElementById('department-chart'), {
+        type:'bar',
+        data:{
+          labels: topDepartments.map(v => v.label),
+          datasets:[{data: topDepartments.map(v => v.count), backgroundColor:'#0284c7', borderRadius:8, maxBarThickness:34}]
+        },
+        options:{
+          indexAxis:'y',
+          responsive:true,
+          maintainAspectRatio:false,
+          plugins:{legend:{display:false}},
+          scales:{x:{beginAtZero:true,ticks:{precision:0}},y:{grid:{display:false}}},
+          onClick:(_, els) => {
+            if(!els.length) return;
+            const label = topDepartments[els[0].index].label;
+            renderDrilldown(`部署: ${label}`, analytics.peopleByDepartment[label]);
+          }
+        }
+      });
+    }
+
+    function renderDrilldown(title, rows){
+      const wrap = document.getElementById('analytics-drilldown');
+      const list = document.getElementById('analytics-drilldown-list');
+      document.getElementById('analytics-drilldown-title').textContent = `${title} の個人別データ`;
+
+      const grouped = {};
+      rows.forEach(r => {
+        if(!grouped[r.person]) grouped[r.person] = {email:r.email, count:0};
+        grouped[r.person].count += 1;
+      });
+
+      const sorted = Object.entries(grouped).sort((a,b)=>b[1].count-a[1].count);
+      list.innerHTML = sorted.map(([name, info]) => `
+        <button onclick="jumpToPerson('${name}')" class="w-full text-left bg-slate-50 hover:bg-slate-100 transition rounded-xl p-4 border border-slate-200">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <div class="font-bold text-slate-800">${name}</div>
+              <div class="text-xs text-slate-500">${info.email}</div>
+            </div>
+            <div class="text-sm font-black text-red-600">${info.count}件</div>
+          </div>
+        </button>
+      `).join('');
+
+      wrap.classList.remove('hidden');
+      wrap.scrollIntoView({behavior:'smooth', block:'start'});
+    }
+
+    function closeDrilldown(){
+      document.getElementById('analytics-drilldown').classList.add('hidden');
+    }
+
+    function jumpToPerson(name){
+      switchView('active');
+      document.getElementById('person-search-input').value = name;
+      applyFilter();
+    }
+
+    function renderDashboard(){
+      const analytics = aggregateAnalytics();
+      const summary = [
+        {title:'期限切れ総件数', value:`${rawData.active.length}件`, tone:'red'},
+        {title:'処理済み総件数', value:`${rawData.disposal.length}件`, tone:'emerald'},
+        {title:'最大部門', value:analytics.divisions[0] ? `${analytics.divisions[0].label} (${analytics.divisions[0].count}件)` : '-', tone:'sky'}
+      ];
+      document.getElementById('summary-cards').innerHTML = summary.map(s => `
+        <div class="rounded-xl border p-4 ${s.tone==='red'?'border-red-200 bg-red-50':s.tone==='emerald'?'border-emerald-200 bg-emerald-50':'border-sky-200 bg-sky-50'}">
+          <div class="text-xs text-slate-500">${s.title}</div>
+          <div class="font-black text-xl text-slate-800 mt-1">${s.value}</div>
+        </div>
+      `).join('');
+
+      const cols = analytics.divisions.slice(0,3).map(d => ({
+        title:d.label,
+        items: rawData.active.filter(r => r.division === d.label).slice(0,4)
+      }));
+
+      document.getElementById('kanban').innerHTML = cols.map(col => `
+        <div class="kanban-col rounded-2xl border border-slate-200 bg-white p-4">
+          <div class="font-black text-slate-800 mb-3">${col.title}</div>
+          <div class="space-y-3">
+            ${col.items.map(item => `
+              <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div class="font-bold text-sm text-slate-800">${item.item}</div>
+                <div class="text-xs text-slate-500 mt-1">${item.person} / ${item.department}</div>
+                <div class="text-xs text-red-600 font-bold mt-1">${item.days}日経過</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function applyFilter(){
+      const keyword = document.getElementById('person-search-input').value.trim().toLowerCase();
+      filteredActive = rawData.active.filter(row => {
+        if(!keyword) return true;
+        return [row.person, row.email, row.department, row.division, row.item].some(v => String(v).toLowerCase().includes(keyword));
+      });
+      renderActive();
+    }
+
+    function resetSearch(){
+      document.getElementById('person-search-input').value = '';
+      filteredActive = [...rawData.active];
+      renderActive();
+    }
+
+    function renderActive(){
+      const el = document.getElementById('active-list');
+      if(!filteredActive.length){
+        el.innerHTML = `<div class="glass-panel rounded-2xl p-8 text-center text-slate-500 col-span-full">該当データがありません</div>`;
+        return;
+      }
+      el.innerHTML = filteredActive.map(item => `
+        <div class="glass-panel glass-panel-hover rounded-2xl p-5">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="text-xs text-slate-400 font-bold tracking-wider">${item.id}</div>
+              <h3 class="font-black text-slate-800 mt-1">${item.item}</h3>
+            </div>
+            <span class="badge badge-red">${item.days}日経過</span>
+          </div>
+          <div class="mt-4 space-y-2 text-sm">
+            <div><span class="text-slate-400">担当者</span><div class="font-bold text-slate-700">${item.person}</div></div>
+            <div><span class="text-slate-400">部門 / 部署</span><div class="font-bold text-slate-700">${item.division} / ${item.department}</div></div>
+            <div><span class="text-slate-400">保管期限</span><div class="font-bold text-slate-700">${item.due}</div></div>
+            <div><span class="text-slate-400">メール</span><div class="font-bold text-slate-700">${item.email}</div></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderDisposal(){
+      const el = document.getElementById('disposal-list');
+      el.innerHTML = rawData.disposal.map(item => `
+        <div class="glass-panel rounded-2xl p-5">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="text-xs text-slate-400 font-bold tracking-wider">${item.id}</div>
+              <h3 class="font-black text-slate-800 mt-1">${item.item}</h3>
+            </div>
+            <span class="badge badge-gray">${item.status}</span>
+          </div>
+          <div class="mt-4 space-y-2 text-sm">
+            <div><span class="text-slate-400">担当者</span><div class="font-bold text-slate-700">${item.person}</div></div>
+            <div><span class="text-slate-400">部門 / 部署</span><div class="font-bold text-slate-700">${item.division} / ${item.department}</div></div>
+            <div><span class="text-slate-400">更新日</span><div class="font-bold text-slate-700">${item.updated}</div></div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    renderAnalytics();
+    renderDashboard();
+    renderActive();
+    renderDisposal();
+  </script>
+</body>
+</html>
